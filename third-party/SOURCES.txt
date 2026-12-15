@@ -1,0 +1,3 @@
+﻿tun2socks 2.6.0 source: https://github.com/xjasonlyu/tun2socks/tree/v2.6.0
+Wintun 0.14.1 source and signed distribution: https://www.wintun.net/
+These components retain their accompanying licenses.

@@ -1,0 +1,28 @@
+# Generated builds, downloaded dependencies and local SDKs
+/work/
+/dist/
+/adapter/bin/
+/adapter/staging-*/
+*.exe
+*.dll
+*.apk
+*.idsig
+*.jar
+*.class
+*.zip
+*.pyc
+__pycache__/
+# Device identities, signing credentials and personal runtime state
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+*.bin
+*.log
+.env
+.env.*
+.vs/
+.idea/
+.local/

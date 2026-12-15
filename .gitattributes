@@ -1,0 +1,9 @@
+* text=auto
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.cs text
+*.java text
+*.py text eol=lf
+*.md text eol=lf
+*.png binary
+*.ico binary
