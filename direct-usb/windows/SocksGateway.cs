@@ -9,17 +9,19 @@ using System.Threading;
 namespace UsbCellLink {
  // SOCKS5 is exposed only on loopback. The phone remains the network egress.
  public sealed class SocksGateway : IDisposable {
-  readonly int relayPort,clientLimit,admissionWaitMs,halfCloseIdleMs;readonly TcpListener listener;readonly SemaphoreSlim clients,associations=new SemaphoreSlim(32);
-  int activeClients,queuedClients,activeUdp;long rejectedClients,halfClosedReaped;
-  public string GetDiagnosticSummary(){return "GatewayActive="+Volatile.Read(ref activeClients)+";GatewayLimit="+clientLimit+";UDPActive="+Volatile.Read(ref activeUdp)+";Queued="+Volatile.Read(ref queuedClients)+";GatewayRejected="+Interlocked.Read(ref rejectedClients)+";HalfClosedReaped="+Interlocked.Read(ref halfClosedReaped);}
+  readonly int relayPort,clientLimit,admissionWaitMs,halfCloseIdleMs,udpIdleMs;readonly TcpListener listener;readonly SemaphoreSlim clients,associations=new SemaphoreSlim(32);
+  int activeClients,queuedClients,activeUdp;long rejectedClients,halfClosedReaped,udpRejected,udpIdleReaped,udpPacketsSent,udpPacketsReceived;
+  public string GetDiagnosticSummary(){return "GatewayActive="+Volatile.Read(ref activeClients)+";GatewayLimit="+clientLimit+";UDPActive="+Volatile.Read(ref activeUdp)+";Queued="+Volatile.Read(ref queuedClients)+";GatewayRejected="+Interlocked.Read(ref rejectedClients)+";HalfClosedReaped="+Interlocked.Read(ref halfClosedReaped)+";UDPRejected="+Interlocked.Read(ref udpRejected)+";UDPIdleReaped="+Interlocked.Read(ref udpIdleReaped)+";UDPPacketsSent="+Interlocked.Read(ref udpPacketsSent)+";UDPPacketsReceived="+Interlocked.Read(ref udpPacketsReceived);}
   readonly ConcurrentDictionary<IDisposable,byte> resources=new ConcurrentDictionary<IDisposable,byte>();
   int stopped;public int Port{get;private set;} public bool IsConnected{get{return stopped==0;}}
   public SocksGateway(int relayPort):this(relayPort,224,10000,30000){}
   // Bounded lower limits permit focused local overload tests without hundreds of sockets.
-  public SocksGateway(int relayPort,int clientLimit,int admissionWaitMs,int halfCloseIdleMs){
+  public SocksGateway(int relayPort,int clientLimit,int admissionWaitMs,int halfCloseIdleMs):this(relayPort,clientLimit,admissionWaitMs,halfCloseIdleMs,60000){}
+  public SocksGateway(int relayPort,int clientLimit,int admissionWaitMs,int halfCloseIdleMs,int udpIdleMs){
    if(relayPort<1||relayPort>65535)throw new ArgumentOutOfRangeException("relayPort");
    if(clientLimit<1||clientLimit>224||admissionWaitMs<1||admissionWaitMs>10000||halfCloseIdleMs<1||halfCloseIdleMs>30000)throw new ArgumentOutOfRangeException("clientLimit");
-   this.relayPort=relayPort;this.clientLimit=clientLimit;this.admissionWaitMs=admissionWaitMs;this.halfCloseIdleMs=halfCloseIdleMs;clients=new SemaphoreSlim(clientLimit);
+   if(udpIdleMs<50||udpIdleMs>60000)throw new ArgumentOutOfRangeException("udpIdleMs");
+   this.relayPort=relayPort;this.clientLimit=clientLimit;this.admissionWaitMs=admissionWaitMs;this.halfCloseIdleMs=halfCloseIdleMs;this.udpIdleMs=udpIdleMs;clients=new SemaphoreSlim(clientLimit);
    listener=new TcpListener(IPAddress.Loopback,0);listener.Start(128);Port=((IPEndPoint)listener.LocalEndpoint).Port;new Thread(Accept){IsBackground=true,Name="Sagvero SOCKS gateway"}.Start();
   }
   T Track<T>(T item) where T:IDisposable{resources.TryAdd(item,0);if(stopped!=0){item.Dispose();throw new ObjectDisposedException("SocksGateway");}return item;}
@@ -54,7 +56,7 @@ namespace UsbCellLink {
    if(head[1]!=3){Reply(s,7,0);return;}
    // A UDP association's source is a local endpoint, never a destination hostname.
    IPAddress requested;if(!IPAddress.TryParse(host.Trim('[',']'),out requested)||(!IPAddress.IsLoopback(requested)&&!requested.Equals(IPAddress.Any)&&!requested.Equals(IPAddress.IPv6Any))){Reply(s,2,0);return;}
-   if(!associations.Wait(0)){Reply(s,1,0);return;}Interlocked.Increment(ref activeUdp);try{UdpAssociation(client,s,port);}finally{Interlocked.Decrement(ref activeUdp);associations.Release();}
+   if(!associations.Wait(0)){Interlocked.Increment(ref udpRejected);Reply(s,1,0);return;}Interlocked.Increment(ref activeUdp);try{UdpAssociation(client,s,port);}finally{Interlocked.Decrement(ref activeUdp);associations.Release();}
   }
   void Duplex(TcpClient local,TcpClient remote){
    NetworkStream localStream=local.GetStream(),remoteStream=remote.GetStream();Exception failed=null;long lastUpload=Stopwatch.GetTimestamp();
@@ -83,15 +85,17 @@ namespace UsbCellLink {
    return b.Length>=h&&b.Length-h<=65507&&b.Length<=65535&&(b[h-2]!=0||b[h-1]!=0);
   }
   void UdpAssociation(TcpClient control,NetworkStream command,int requestedPort){
-   TcpClient remote=null;UdpClient udp=null;Thread sender=null,receiver=null;int ended=0;object pinGate=new object();IPEndPoint pinned=requestedPort==0?null:new IPEndPoint(IPAddress.Loopback,requestedPort);
+   TcpClient remote=null;UdpClient udp=null;Thread sender=null,receiver=null;Timer idle=null;int ended=0;object pinGate=new object(),activityGate=new object();long lastActivity=Stopwatch.GetTimestamp();IPEndPoint pinned=requestedPort==0?null:new IPEndPoint(IPAddress.Loopback,requestedPort);
    try{
     try{remote=Tunnel("udp-relay.usbcelllink.invalid",1);udp=Track(new UdpClient(new IPEndPoint(IPAddress.Loopback,0)));}catch{Reply(command,1,0);return;}
     NetworkStream stream=remote.GetStream();UdpClient socket=udp;TcpClient tunnel=remote;
     Action close=()=>{if(Interlocked.Exchange(ref ended,1)!=0)return;try{socket.Close();}catch{}try{tunnel.Close();}catch{}try{control.Close();}catch{}};
-    sender=new Thread(()=>{try{while(ended==0){IPEndPoint source=new IPEndPoint(IPAddress.Any,0);byte[] packet=socket.Receive(ref source);if(!IPAddress.IsLoopback(source.Address)||!ValidPacket(packet))continue;lock(pinGate){if(pinned==null)pinned=source;if(!pinned.Equals(source))continue;}byte[] length={(byte)(packet.Length>>8),(byte)packet.Length};stream.Write(length,0,2);stream.Write(packet,0,packet.Length);}}catch{}finally{close();}}){IsBackground=true};
-    receiver=new Thread(()=>{try{while(ended==0){byte[] length=Exact(stream,2);int n=length[0]*256+length[1];if(n==0)throw new IOException("Invalid UDP frame");byte[] packet=Exact(stream,n);if(!ValidPacket(packet))continue;IPEndPoint destination;lock(pinGate){destination=pinned;}if(destination!=null)socket.Send(packet,packet.Length,destination);}}catch{}finally{close();}}){IsBackground=true};
+    Action progress=()=>{lock(activityGate){if(ended==0)lastActivity=Stopwatch.GetTimestamp();}};
+    idle=new Timer(ignored=>{try{lock(activityGate){if(ended==0&&(Stopwatch.GetTimestamp()-lastActivity)*1000/Stopwatch.Frequency>=udpIdleMs){Interlocked.Increment(ref udpIdleReaped);close();}}}catch{}},null,udpIdleMs,Math.Min(1000,udpIdleMs));
+    sender=new Thread(()=>{try{while(ended==0){IPEndPoint source=new IPEndPoint(IPAddress.Any,0);byte[] packet=socket.Receive(ref source);if(!IPAddress.IsLoopback(source.Address)||!ValidPacket(packet))continue;lock(pinGate){if(pinned==null)pinned=source;if(!pinned.Equals(source))continue;}byte[] length={(byte)(packet.Length>>8),(byte)packet.Length};stream.Write(length,0,2);stream.Write(packet,0,packet.Length);progress();Interlocked.Increment(ref udpPacketsSent);}}catch{}finally{close();}}){IsBackground=true};
+    receiver=new Thread(()=>{try{while(ended==0){byte[] length=Exact(stream,2);int n=length[0]*256+length[1];if(n==0)throw new IOException("Invalid UDP frame");byte[] packet=Exact(stream,n);if(!ValidPacket(packet))continue;IPEndPoint destination;lock(pinGate){destination=pinned;}if(destination!=null){socket.Send(packet,packet.Length,destination);progress();Interlocked.Increment(ref udpPacketsReceived);}}}catch{}finally{close();}}){IsBackground=true};
     Reply(command,0,((IPEndPoint)udp.Client.LocalEndPoint).Port);control.ReceiveTimeout=0;sender.Start();receiver.Start();while(command.ReadByte()>=0){}close();
-   }finally{Interlocked.Exchange(ref ended,1);Release(udp);Release(remote);if(sender!=null&&sender.IsAlive)sender.Join(1000);if(receiver!=null&&receiver.IsAlive)receiver.Join(1000);}
+   }finally{Interlocked.Exchange(ref ended,1);if(idle!=null)idle.Dispose();Release(udp);Release(remote);if(sender!=null&&sender.IsAlive)sender.Join(1000);if(receiver!=null&&receiver.IsAlive)receiver.Join(1000);}
   }
   public void Dispose(){if(Interlocked.Exchange(ref stopped,1)!=0)return;listener.Stop();foreach(IDisposable item in resources.Keys)Release(item);}
  }

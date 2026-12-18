@@ -2,13 +2,14 @@
 
 Android-to-Windows internet sharing over a USB cable, with installed apps on both devices.
 
-
+Current source versions: **Windows 0.6.9** and **Android 0.6.1**. See [CHANGES.md](CHANGES.md) for the latest updates.
 ## What it does
 
 - Connects to an installed Android foreground service through the phone's USB debugging interface. The Windows client implements the debugging protocol itself; it does not launch `adb.exe` or an ADB server.
 - Sends outbound IPv4 TCP, UDP unicast, and DNS traffic through a Windows virtual network adapter and the phone's cellular-bound sockets.
 - Uses a protected Windows background service to activate the adapter. Installation and updates require administrator approval; normal Connect operations use the installed service.
 - Provides connection diagnostics, periodic phone-internet checks, automatic reconnection after a previously working connection drops, and matching Sagvero window/shortcut identities.
+- Uses a compact Sagvero interface with connection controls, setup help, and logos that open [sagvero.com](https://sagvero.com).
 
 The application has no trial, software speed cap, or usage quota. Concurrency and idle-time safeguards protect resources. Carrier billing, hotspot classification, and whether a carrier can identify shared traffic are **not guaranteed**. Cellular-plan limits still apply.
 

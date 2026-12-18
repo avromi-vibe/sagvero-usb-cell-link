@@ -72,52 +72,119 @@ $form = [Windows.Forms.Form]::new()
 $form.Text = 'Sagvero | USB Cell Link'
 $iconPath = Join-Path $project 'assets\sagvero-usb.ico'
 if (Test-Path -LiteralPath $iconPath) { $form.Icon = [Drawing.Icon]::new($iconPath) }
-$form.ClientSize = [Drawing.Size]::new(700,560)
+$form.ClientSize = [Drawing.Size]::new(720,580)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false
+$form.AutoScaleMode = 'Dpi'
 $form.Font = [Drawing.Font]::new('Segoe UI',10)
 $form.BackColor = [Drawing.Color]::FromArgb(11,18,24)
 $form.ForeColor = [Drawing.Color]::FromArgb(245,241,234)
-function Add-Label([string]$Text,[int]$Y,[int]$Height) {
+function Add-UiLabel($Parent,[string]$Text,[int]$X,[int]$Y,[int]$Width,[int]$Height,[single]$Size=10) {
     $item = [Windows.Forms.Label]::new(); $item.Text = $Text
-    $item.Location = [Drawing.Point]::new(24,$Y); $item.Size = [Drawing.Size]::new(650,$Height)
-    $form.Controls.Add($item); return $item
+    $item.Location = [Drawing.Point]::new($X,$Y); $item.Size = [Drawing.Size]::new($Width,$Height)
+    $item.Font = [Drawing.Font]::new('Segoe UI',$Size)
+    $Parent.Controls.Add($item); return $item
 }
-function Add-Button([string]$Text,[int]$X,[int]$Y,[int]$Width) {
+$script:buttonImages = [Collections.Generic.List[Drawing.Image]]::new()
+function New-ButtonIcon([string]$Kind,[Drawing.Color]$Color) {
+    $bitmap = [Drawing.Bitmap]::new(24,24)
+    $g = [Drawing.Graphics]::FromImage($bitmap); $g.SmoothingMode = 'AntiAlias'
+    $pen = [Drawing.Pen]::new($Color,1.8); $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+    try {
+        if ($Kind -eq 'connect') { $g.DrawArc($pen,4,4,16,16, -46,272); $g.DrawLine($pen,12,2,12,11) }
+        elseif ($Kind -eq 'disconnect') { $g.DrawRectangle($pen,5,5,14,14) }
+        else { $g.DrawRectangle($pen,6,2,12,20); $g.DrawLine($pen,10,18,14,18) }
+    } finally { $pen.Dispose(); $g.Dispose() }
+    $script:buttonImages.Add($bitmap)
+    return $bitmap
+}
+function Add-Button([string]$Text,[int]$X,[int]$Y,[int]$Width,[string]$Kind) {
     $item = [Windows.Forms.Button]::new(); $item.Text = $Text
-    $item.Location = [Drawing.Point]::new($X,$Y); $item.Size = [Drawing.Size]::new($Width,44)
-    $item.FlatStyle = 'Flat'; $item.BackColor = [Drawing.Color]::FromArgb(35,39,43); $item.ForeColor = [Drawing.Color]::White; $item.FlatAppearance.BorderSize = 0
+    $item.Location = [Drawing.Point]::new($X,$Y); $item.Size = [Drawing.Size]::new($Width,52)
+    $item.FlatStyle = 'Flat'; $item.BackColor = [Drawing.Color]::FromArgb(23,32,40)
+    $item.ForeColor = [Drawing.Color]::FromArgb(245,241,234)
+    $item.Font = [Drawing.Font]::new('Segoe UI',11,[Drawing.FontStyle]::Bold)
+    $item.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(58,66,72)
+    $item.Image = New-ButtonIcon $Kind ([Drawing.Color]::FromArgb(245,241,234))
+    $item.ImageAlign = 'MiddleLeft'; $item.Padding = [Windows.Forms.Padding]::new(20,0,20,0)
+    $item.Cursor = [Windows.Forms.Cursors]::Hand
+    $item.Add_Paint({
+        param($sender,$event)
+        $event.Graphics.Clear($sender.BackColor)
+        if ($sender.FlatAppearance.BorderSize -gt 0) { [Windows.Forms.ControlPaint]::DrawBorder($event.Graphics,$sender.ClientRectangle,$sender.FlatAppearance.BorderColor,[Windows.Forms.ButtonBorderStyle]::Solid) }
+        $textColor = if ($sender.Enabled) { $sender.ForeColor } else { [Drawing.Color]::FromArgb(113,126,136) }
+        if ($sender.Image) {
+            $imageY = [int](($sender.Height - $sender.Image.Height) / 2)
+            if ($sender.Enabled) { $event.Graphics.DrawImage($sender.Image,24,$imageY) }
+            else { [Windows.Forms.ControlPaint]::DrawImageDisabled($event.Graphics,$sender.Image,24,$imageY,$sender.BackColor) }
+        }
+        $textBounds = [Drawing.Rectangle]::new(52,0,$sender.Width - 76,$sender.Height)
+        [Windows.Forms.TextRenderer]::DrawText($event.Graphics,$sender.Text,$sender.Font,$textBounds,$textColor,[Windows.Forms.TextFormatFlags]'HorizontalCenter,VerticalCenter')
+    })
     $form.Controls.Add($item); return $item
 }
 $script:brandImage = $null
+function Open-SagveroWebsite {
+    try { Start-Process 'https://sagvero.com' | Out-Null }
+    catch { [Windows.Forms.MessageBox]::Show('Open https://sagvero.com in your browser.','Sagvero') | Out-Null }
+}
 $brandImagePath = Join-Path $project 'assets\sagvero-wordmark.png'
 if (Test-Path -LiteralPath $brandImagePath) {
     $script:brandImage = [Drawing.Image]::FromFile($brandImagePath)
     $brandMark = [Windows.Forms.PictureBox]::new()
-    $brandMark.Location = [Drawing.Point]::new(24,16); $brandMark.Size = [Drawing.Size]::new(180,120)
+    $brandMark.Location = [Drawing.Point]::new(26,12); $brandMark.Size = [Drawing.Size]::new(164,110)
     $brandMark.SizeMode = 'Zoom'; $brandMark.Image = $script:brandImage
+    $brandMark.Cursor = [Windows.Forms.Cursors]::Hand
+    $brandMark.AccessibleName = 'Visit sagvero.com'; $brandMark.AccessibleRole = 'Link'; $brandMark.TabStop = $true
+    $brandMark.Add_Click({ Open-SagveroWebsite })
+    $brandMark.Add_KeyDown({ param($sender,$eventArgs)
+        if ($eventArgs.KeyCode -in @([Windows.Forms.Keys]::Enter,[Windows.Forms.Keys]::Space)) {
+            Open-SagveroWebsite; $eventArgs.Handled = $true; $eventArgs.SuppressKeyPress = $true
+        }
+    })
     $form.Controls.Add($brandMark)
 }
-$title = Add-Label 'USB Cell Link' 42 48
-$title.Location = [Drawing.Point]::new(230,42); $title.Width = 446
-$title.Font = [Drawing.Font]::new('Georgia',25,[Drawing.FontStyle]::Regular)
+$title = Add-UiLabel $form 'USB Cell Link' 218 37 448 46 26
+$title.Font = [Drawing.Font]::new('Georgia',26)
 $title.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
-$summary = Add-Label 'Your phone. Your connection. One click to get online.' 94 48
-$summary.Location = [Drawing.Point]::new(230,94); $summary.Width = 430
-$instructions = Add-Label "1. Open USB Cell Link Internet on your phone and tap Start sharing.`r`n2. Connect the USB cable and enable USB debugging.`r`n3. Click Connect below to start your Windows connection.`r`n4. Approve the phone authorization prompt if asked." 161 112
-$connect = Add-Button 'Connect' 24 296 320
-$connect.BackColor = [Drawing.Color]::FromArgb(145,111,77)
-$disconnect = Add-Button 'Disconnect' 360 296 316
-$disconnect.Enabled = $false
-$installer = Add-Button 'Get phone app' 24 357 210
-$status = Add-Label 'Ready when you are. Connect starts the phone link and Windows adapter together.' 420 66
+$subtitle = Add-UiLabel $form 'USB internet sharing' 221 89 430 24 10
+$subtitle.ForeColor = [Drawing.Color]::FromArgb(163,173,181)
+$divider = [Windows.Forms.Panel]::new(); $divider.Bounds = [Drawing.Rectangle]::new(32,144,656,1)
+$divider.BackColor = [Drawing.Color]::FromArgb(45,55,63); $form.Controls.Add($divider)
+$stepTitles = @('Start sharing','Plug in your phone','Connect')
+$stepDetails = @('Open the phone app.','Use your USB cable.','Start your connection below.')
+for ($i=0; $i -lt 3; $i++) {
+    $x = 32 + $i * 223
+    $number = Add-UiLabel $form ([string]($i+1)).PadLeft(2,'0') $x 172 32 24 11
+    $number.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
+    $step = Add-UiLabel $form $stepTitles[$i] ($x+34) 172 185 24 10
+    $step.Font = [Drawing.Font]::new('Segoe UI',10,[Drawing.FontStyle]::Bold)
+    $detail = Add-UiLabel $form $stepDetails[$i] $x 205 214 26 9
+    $detail.ForeColor = [Drawing.Color]::FromArgb(163,173,181)
+}
+$card = [Windows.Forms.Panel]::new(); $card.Bounds = [Drawing.Rectangle]::new(32,252,656,136)
+$card.BackColor = [Drawing.Color]::FromArgb(20,29,37); $card.AutoScroll = $true
+$card.AutoScrollMargin = [Drawing.Size]::new(0,12); $form.Controls.Add($card)
+$cardHeading = Add-UiLabel $card 'CONNECTION' 20 16 612 20 9
+$cardHeading.ForeColor = [Drawing.Color]::FromArgb(163,173,181)
+$status = Add-UiLabel $card 'Ready to connect.' 20 46 612 78 11
+$status.MaximumSize = [Drawing.Size]::new(612,0); $status.MinimumSize = [Drawing.Size]::new(612,78); $status.AutoSize = $true
 $status.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
 $status.Add_TextChanged({ Write-InstalledLog 'STATUS' $status.Text })
-$note = Add-Label 'Created by Sagvero  |  USB Cell Link 0.6.7' 492 24
-$note.Font = [Drawing.Font]::new('Segoe UI',9)
-$permissionNote = Add-Label 'Windows connection service installed once. Connect without an admin prompt.' 522 24
-$permissionNote.Font = [Drawing.Font]::new('Segoe UI',9)
-if ($script:brandImage) { $brandMark.BringToFront() }
+$connect = Add-Button 'Connect' 32 412 320 'connect'
+$connect.BackColor = [Drawing.Color]::FromArgb(230,195,154)
+$connect.ForeColor = [Drawing.Color]::FromArgb(11,18,24)
+$connect.Image = New-ButtonIcon 'connect' ([Drawing.Color]::FromArgb(11,18,24))
+$connect.FlatAppearance.BorderSize = 0
+$disconnect = Add-Button 'Disconnect' 368 412 320 'disconnect'
+$disconnect.Enabled = $false
+$installer = Add-Button 'Phone setup' 32 480 190 'phone'
+$installer.Height = 42; $installer.Font = [Drawing.Font]::new('Segoe UI',9)
+$installer.BackColor = $form.BackColor; $installer.FlatAppearance.BorderSize = 0
+$credits = Add-UiLabel $form 'Created by Sagvero' 32 550 360 20 9
+$credits.ForeColor = [Drawing.Color]::FromArgb(135,148,158)
+$version = Add-UiLabel $form '0.6.9' 596 550 92 20 9
+$version.TextAlign = 'TopRight'; $version.ForeColor = $credits.ForeColor
 
 function Save-InstalledRelayRecord([int]$Port) {
     if ($Port -lt 1 -or $Port -gt 65535) { throw 'The verified relay port is invalid.' }
@@ -220,7 +287,7 @@ $installer.Add_Click({
     try {
         $apk = (Resolve-Path -LiteralPath (Join-Path $project 'USB-Cell-Link-Internet.apk')).Path
         Start-Process explorer.exe -ArgumentList ('/select,"'+$apk+'"')
-        $status.Text = 'Copy the selected APK to the phone and install it there. Then open USB Cell Link Internet and tap Start sharing.'
+        [void][Windows.Forms.MessageBox]::Show("Install the selected phone app, then tap Start sharing.`r`n`r`nFirst connection: enable USB debugging in the phone's Developer options. Connect the cable, unlock your phone, and approve its authorization prompt. Then click Connect here.",'Phone setup','OK','Information')
     } catch { $status.Text = $_.Exception.GetBaseException().Message }
 })
 function Start-InstalledConnection {
@@ -228,7 +295,7 @@ function Start-InstalledConnection {
     $script:busy = $true
     $connect.Enabled = $false
     try {
-        $status.Text = 'Opening the phone connection. Unlock the phone and approve its USB debugging prompt...'; $form.Refresh()
+        $status.Text = 'Connecting to your phone. Approve the phone prompt if asked...'; $form.Refresh()
         $script:link = Open-InstalledDebugInterface
         $script:identity = [UsbCellLink.DebugIdentity]::new((Join-Path $script:stateDirectory 'temporary-debug-key.bin'))
         $script:client = [UsbCellLink.DebugClient]::new($script:link.OpenDebugStream(),$script:identity)
@@ -237,20 +304,20 @@ function Start-InstalledConnection {
         try { $script:phoneStream = $script:client.Open('tcp:19871',15000) }
         catch { throw 'The installed phone app could not be reached. Open USB Cell Link Internet on the phone, tap Start sharing, and try Connect again.' }
         $script:bridge = [UsbCellLink.SharingBridge]::new($script:phoneStream,35)
-        $status.Text = 'Waiting for the installed phone app. Open USB Cell Link Internet and tap Start sharing.'; $form.Refresh()
+        $status.Text = 'Waiting for your phone. Tap Start sharing in the phone app.'; $form.Refresh()
         if (-not $script:bridge.WaitForPhone(30000)) { throw 'The installed phone app did not answer. Open USB Cell Link Internet on the phone and tap Start sharing.' }
         Write-InstalledLog 'PHONE_APP_READY' 'Installed phone relay answered.'
-        $status.Text = 'Checking HTTPS internet access through the phone...'; $form.Refresh()
+        $status.Text = 'Checking internet access...'; $form.Refresh()
         [void][UsbCellLink.ConnectionProbe]::Check($script:bridge.Port,20000)
         Write-InstalledLog 'HTTPS_VERIFIED' 'HTTPS internet check passed through the phone.'
-        $status.Text = 'Checking UDP support in the phone app...'; $form.Refresh()
+        $status.Text = 'Preparing your connection...'; $form.Refresh()
         $script:socks = [UsbCellLink.SocksGateway]::new($script:bridge.Port)
         try { $script:socks.VerifyUdp() }
         catch { throw "The phone app could not start its UDP relay. Install the matching Android update, restart sharing, and reconnect. $($_.Exception.GetBaseException().Message)" }
         Save-InstalledRelayRecord $script:bridge.Port
         Write-InstalledBridgeSummary 'SESSION_READY_SUMMARY'
         $connect.Enabled = $false; $disconnect.Enabled = $true
-        $status.Text = 'Phone verified. Starting your Windows connection...'; $form.Refresh()
+        $status.Text = 'Starting your connection...'; $form.Refresh()
         $script:adapterStartedUtc = [DateTime]::UtcNow
         $script:adapterReady = $false
         $script:brokerRequested = $true
@@ -303,15 +370,15 @@ function Update-InstalledInternetHealth {
         $state = [string]$snapshot.State
         switch ($state) {
             'Online' {
-                $status.Text = 'Connected. IPv4 TCP, UDP and DNS are active. Keep this window open while using your phone connection.'
+                $status.Text = 'Connected. Keep this window open.'
                 $status.ForeColor = [Drawing.Color]::FromArgb(245,241,234)
             }
             'Unavailable' {
-                $status.Text = 'USB connected - internet check failed. '+[string]$snapshot.LastError+' Checking again automatically.'
+                $status.Text = 'Phone connected - internet check failed. '+[string]$snapshot.LastError+' Checking again automatically.'
                 $status.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
             }
             default {
-                $status.Text = 'USB connected. Checking internet access through your phone...'
+                $status.Text = 'Phone connected. Checking internet access...'
                 $status.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
             }
         }
@@ -319,7 +386,7 @@ function Update-InstalledInternetHealth {
     } catch {
         if ($script:healthRevision -ne -2L) {
             $script:healthRevision = -2L
-            $status.Text = 'USB connected. The internet check is temporarily unavailable.'
+            $status.Text = 'Phone connected. Internet check temporarily unavailable.'
             $status.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
             Write-InstalledLog 'INTERNET_HEALTH' 'State=Checking; Internet check status is temporarily unavailable.'
         }
@@ -333,13 +400,13 @@ function Set-InstalledConnectionActive {
     $script:retryFailure = ''
     if ($script:retryAttempts -gt 0) { Write-InstalledLog 'RECONNECT_RECOVERED' ('Attempts='+$script:retryAttempts) }
     $script:retryAttempts = 0
-    $status.Text = 'USB connected. Checking internet access through your phone...'
+    $status.Text = 'Phone connected. Checking internet access...'
     $status.ForeColor = [Drawing.Color]::FromArgb(230,195,154)
     if (-not $script:internetHealth) {
         $script:healthRevision = -1L
         try { $script:internetHealth = New-InstalledInternetHealthMonitor $script:bridge.Port }
         catch {
-            $status.Text = 'USB connected. The internet check could not start.'
+            $status.Text = 'Phone connected. Internet check could not start.'
             Write-InstalledLog 'INTERNET_HEALTH' 'State=Checking; Internet check could not start.'
         }
     }
@@ -365,7 +432,7 @@ $connect.Add_Click({
 })
 $disconnect.Add_Click({
     Stop-InstalledConnectionIntent
-    try { Stop-InstalledRelay; $status.Text = 'Disconnected. Your phone link and Windows connection have been stopped.' }
+    try { Stop-InstalledRelay; $status.Text = 'Disconnected.' }
     catch { $status.Text = $_.Exception.GetBaseException().Message }
 })
 $timer = [Windows.Forms.Timer]::new(); $timer.Interval = 1000
@@ -403,4 +470,4 @@ $timer.Add_Tick({ Invoke-InstalledConnectionTick })
 $form.Add_FormClosing({ $script:closing = $true; Stop-InstalledConnectionIntent; $timer.Stop(); Write-InstalledLog 'UI_CLOSE' 'Installed frontend closing.'; try { Stop-InstalledRelay } catch { [Windows.Forms.MessageBox]::Show($_.Exception.GetBaseException().Message,'Connection cleanup') | Out-Null } })
 [UsbCellLink.TaskbarIdentity]::SetWindowIdentity($form.Handle,(Join-Path $project 'USBCellLink.exe'))
 try { $timer.Start(); [void]$form.ShowDialog() }
-finally { $script:closing = $true; Stop-InstalledConnectionIntent; $timer.Dispose(); try { Stop-InstalledRelay } finally { $form.Dispose(); if ($script:brandImage) { $script:brandImage.Dispose() }; $mutex.ReleaseMutex(); $mutex.Dispose() } }
+finally { $script:closing = $true; Stop-InstalledConnectionIntent; $timer.Dispose(); try { Stop-InstalledRelay } finally { $form.Dispose(); if ($script:brandImage) { $script:brandImage.Dispose() }; foreach ($buttonImage in $script:buttonImages) { $buttonImage.Dispose() }; $mutex.ReleaseMutex(); $mutex.Dispose() } }

@@ -41,7 +41,7 @@ $last=$status.Text;Update-InstalledInternetHealth
 Assert ($script:logs.Count -eq 2 -and $status.Text -eq $last) 'Failed snapshot revision must be rendered/logged only once.'
 $script:snapshot=[pscustomobject]@{State='Online';LastError='';Revision=2L}
 Update-InstalledInternetHealth
-Assert ($status.Text.StartsWith('Connected. IPv4') -and $script:logs.Count -eq 3 -and $status.ForeColor.ToArgb() -eq [Drawing.Color]::FromArgb(245,241,234).ToArgb()) 'Recovery must restore standard connected label.'
+Assert ($status.Text.StartsWith('Connected.') -and $script:logs.Count -eq 3 -and $status.ForeColor.ToArgb() -eq [Drawing.Color]::FromArgb(245,241,234).ToArgb()) 'Recovery must restore standard connected label.'
 $script:adapterReady=$false;$status.Text='Starting connection...';$script:snapshot.Revision=3L
 Update-InstalledInternetHealth
 Assert ($status.Text -eq 'Starting connection...') 'Health must not overwrite startup status.'

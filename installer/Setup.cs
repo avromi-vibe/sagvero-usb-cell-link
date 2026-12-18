@@ -24,7 +24,7 @@ class Setup {
  [STAThread] static void Main(){
   Application.EnableVisualStyles();
   string parent=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Sagvero"),target=Path.Combine(parent,"USB Cell Link");
-  if(MessageBox.Show("Install Sagvero USB Cell Link and its background connection service?\n\nAdministrator approval is needed for installation and updates. Connecting afterward does not ask again.\n\nClose USB Cell Link before continuing.","Sagvero USB Cell Link setup",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+  if(MessageBox.Show("Install Sagvero USB Cell Link?\n\nIncludes the Windows connection service.\nClose the app before continuing.","Sagvero USB Cell Link setup",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
   try{
    using(ServiceController existing=Existing()){if(existing!=null&&existing.Status!=ServiceControllerStatus.Stopped){existing.Stop();existing.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(40));}}
    Protect(parent);Protect(target);
@@ -52,10 +52,10 @@ class Setup {
    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));dynamic link=shell.CreateShortcut(shortcut);link.TargetPath=Path.Combine(target,"USBCellLink.exe");link.WorkingDirectory=target;link.IconLocation=link.TargetPath+",0";link.Description="USB Cell Link - Created by Sagvero";link.Save();
    UsbCellLink.TaskbarIdentity.SetShortcutIdentity(shortcut);
    using(RegistryKey key=Registry.LocalMachine.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SagveroUSBCellLink")){
-    key.SetValue("DisplayName","Sagvero USB Cell Link");key.SetValue("DisplayVersion","0.6.7");key.SetValue("InstallLocation",target);key.SetValue("Publisher","Sagvero");key.SetValue("DisplayIcon",Path.Combine(target,"USBCellLink.exe"));
+    key.SetValue("DisplayName","Sagvero USB Cell Link");key.SetValue("DisplayVersion","0.6.9");key.SetValue("InstallLocation",target);key.SetValue("Publisher","Sagvero");key.SetValue("DisplayIcon",Path.Combine(target,"USBCellLink.exe"));
     key.SetValue("UninstallString","\""+Path.Combine(target,"SagveroUSBCellLinkUninstall.exe")+"\"");
    }
-   MessageBox.Show("Installed. Open Sagvero USB Cell Link from the Start menu.\n\nThe background service starts with Windows; Connect no longer needs an administrator prompt. Update the Android app too.","Sagvero USB Cell Link");
+   MessageBox.Show("Installed. Open Sagvero USB Cell Link from Start.\n\nInstall the included phone app, tap Start sharing, then connect your phone by USB.","Sagvero USB Cell Link");
   }catch(Exception e){MessageBox.Show("Installation could not finish: "+e.Message,"Sagvero USB Cell Link setup");}
  }
 }

@@ -14,6 +14,8 @@ Do not treat an invalid debugging packet as a reason to disable validation. Reco
 
 ## Logs
 
+Windows diagnostics now include `UDPRejected`, `UDPIdleReaped`, `UDPPacketsSent`, and `UDPPacketsReceived`. The gateway reclaims associations after 60 seconds without valid forwarded UDP traffic. All 32 associations can still be occupied by active traffic; a rejection count helps distinguish that condition from a general internet failure. The cleanup change is not a confirmed fix for ChatGPT streaming stalls.
+
 User connection logs are stored under `%LOCALAPPDATA%\USBCellLink`. Protected adapter/service session logs are stored under `%PROGRAMDATA%\Sagvero\USBCellLink`. These files are runtime state, not repository source. Installer and Windows Event Viewer records can help distinguish an app process crash from an internet or USB interruption.
 
 Record the app version, Windows version, Android version, whether the window stayed open, and the approximate time. Share only the smallest relevant excerpt after removing personal data. Avoid posting full diagnostic archives, account pages, debug keys, or private certificates.

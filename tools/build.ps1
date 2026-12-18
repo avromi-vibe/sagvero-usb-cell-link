@@ -16,8 +16,8 @@ if ($DirectUsbCheck -and $InternetSharing) { throw 'Choose one Android app to bu
 $build = Join-Path $workspace $(if ($InternetSharing) { 'work\usb-cell-internet-build' } elseif ($DirectUsbCheck) { 'work\usb-cell-direct-build' } else { 'work\usb-cell-build' })
 $sourceRoot = if ($InternetSharing) { "$project\direct-usb\sharing-android" } elseif ($DirectUsbCheck) { "$project\direct-usb\android" } else { "$project\android" }
 $apk = if ($InternetSharing) { "$project\USB-Cell-Link-Internet.apk" } elseif ($DirectUsbCheck) { "$project\USB-Cell-Link-USB-Check.apk" } else { "$project\USB-Cell-Link.apk" }
-$version = if ($InternetSharing) { '0.6.0' } elseif ($DirectUsbCheck) { '0.2.0-usb-check' } else { '0.1.0' }
-$versionCode = if ($InternetSharing) { '6' } else { '1' }
+$version = if ($InternetSharing) { '0.6.1' } elseif ($DirectUsbCheck) { '0.2.0-usb-check' } else { '0.1.0' }
+$versionCode = if ($InternetSharing) { '7' } else { '1' }
 $tools = Join-Path $sdk 'build-tools\35.0.0'
 if (-not $JavaHome) { $javac = Get-Command javac.exe -ErrorAction SilentlyContinue; if ($javac) { $JavaHome = Split-Path (Split-Path $javac.Source -Parent) -Parent } }
 if (-not $JavaHome -or -not (Test-Path (Join-Path $JavaHome 'bin\javac.exe'))) { throw 'Set JAVA_HOME or pass -JavaHome pointing to JDK 17 or later.' }
