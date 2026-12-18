@@ -33,4 +33,4 @@ A locally generated development key is not the original application's private si
 
 ## Distribution
 
-This source snapshot does not imply a reproducible, independently audited, or production-signed release. Test a built installer and APK together on the intended devices. Dependency notices must accompany redistributed components, and third-party binary terms remain separate from the project's eventual source license.
+Prebuilt installer and APK downloads are available from [GitHub Releases](https://github.com/avromi-vibe/sagvero-usb-cell-link/releases). The Windows installer is currently unsigned. Builds are not claimed to be reproducible or independently audited. Test a built installer and APK together on the intended devices. Dependency notices must accompany redistributed components, and third-party binary terms remain separate from the project's source license.

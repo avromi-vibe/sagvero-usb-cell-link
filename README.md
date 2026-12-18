@@ -3,6 +3,15 @@
 Android-to-Windows internet sharing over a USB cable, with installed apps on both devices.
 
 Current source versions: **Windows 0.6.9** and **Android 0.6.1**. See [CHANGES.md](CHANGES.md) for the latest updates.
+
+## Download and install
+
+- [Download the Windows installer](https://github.com/avromi-vibe/sagvero-usb-cell-link/releases/download/v0.6.9/USB-Cell-Link-Setup.exe)
+- [Download the Android app](https://github.com/avromi-vibe/sagvero-usb-cell-link/releases/download/v0.6.9/USB-Cell-Link-Internet.apk)
+- [Release notes, installation steps, and checksums](https://github.com/avromi-vibe/sagvero-usb-cell-link/releases/tag/v0.6.9)
+
+These are **preview builds**. The Windows installer is unsigned; known connection and streaming issues remain under investigation. Close the Windows app before updating, then follow the installation steps in the release notes.
+
 ## What it does
 
 - Connects to an installed Android foreground service through the phone's USB debugging interface. The Windows client implements the debugging protocol itself; it does not launch `adb.exe` or an ADB server.
@@ -23,7 +32,7 @@ The Windows adapter currently routes IPv4. Existing IPv6 configuration is not ch
 
 ## Build from source
 
-The source repository does not include APKs, installers, third-party executables, Android SDK files, or private signing keys. See [BUILDING.md](docs/BUILDING.md) for prerequisites and build steps.
+Prebuilt APKs and installers are attached to GitHub Releases. Generated binaries, downloaded dependencies, Android SDK files, and private signing keys are excluded from the source tree. See [BUILDING.md](docs/BUILDING.md) for prerequisites and build steps.
 
 ```powershell
 # Parse and compile the Windows source without installing or connecting.
